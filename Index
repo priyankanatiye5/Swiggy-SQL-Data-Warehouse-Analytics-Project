@@ -1,0 +1,35 @@
+swiggy-sql-data-analysis
+│
+├── data
+│   └── swiggy_orders_raw.csv
+│
+├── schema
+│   ├── create_dimension_tables.sql
+│   ├── create_fact_table.sql
+│   └── table_relationships.sql
+│
+├── data_cleaning
+│   ├── null_checks.sql
+│   ├── duplicate_detection.sql
+│   └── data_validation.sql
+│
+├── data_loading
+│   ├── insert_dim_date.sql
+│   ├── insert_dim_location.sql
+│   ├── insert_dim_restaurant.sql
+│   ├── insert_dim_dish.sql
+│   └── insert_fact_orders.sql
+│
+├── analysis_queries
+│   ├── kpi_queries.sql
+│   ├── trend_analysis.sql
+│   ├── ranking_analysis.sql
+│   └── advanced_analysis.sql
+│
+├── diagrams
+│   └── star_schema_architecture.png
+│
+├── results
+│   └── sample_query_outputs.md
+│
+└── README.md
