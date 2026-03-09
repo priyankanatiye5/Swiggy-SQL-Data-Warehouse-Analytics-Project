@@ -1,0 +1,246 @@
+ select * from swiggy_data
+
+--Data Validation & cleaning
+--Null Check 
+
+Select 
+     SUM(case WHEN State IS NULL THEN 1 Else 0 End) as Null_state,
+     SUM(case WHEN City IS NULL THEN 1 Else 0 End) as Null_City,
+     SUM(case WHEN Order_date IS NULL THEN 1 Else 0 End) as Null_order_date,
+     SUM(case WHEN Restaurant_name IS NULL THEN 1 Else 0 End) as Null_restaurant_name,
+     SUM(case WHEN Location IS NULL THEN 1 Else 0 End) as Null_location,
+     SUM(case WHEN category IS NULL THEN 1 Else 0 End) as Null_category,
+     SUM(case WHEN Dish_Name IS NULL THEN 1 Else 0 End) as Null_Dishname,
+     SUM(case WHEN Price_INR IS NULL THEN 1 Else 0 End) as Null_Price_INR,
+     SUM(case WHEN Rating IS NULL THEN 1 Else 0 End) as Null_Rating,
+     SUM(case WHEN Rating_count IS NULL THEN 1 Else 0 End) as Null_Rating_count
+From swiggy_data
+
+--Blank or Empty String
+
+Select * from swiggy_data
+where state=' ' or city=' ' or restaurant_name=' ' or Location=' 'or Category=' ' or Dish_name=' '
+
+--Duplicate Detections
+
+Select * ,count(*) as cnt
+from Swiggy_Data
+group by state,City,order_date,Restaurant_Name,location,category,Dish_Name,Price_INR,Rating,Rating_Count
+having Count(*) >=2
+
+--Duplication Removal
+
+with CTE as(
+ select *,ROW_NUMBER() over(
+          Partition by state,City,order_date,Restaurant_Name,location,category,Dish_Name,Price_INR,Rating,Rating_Count
+          order by (select Null)
+          ) as rn
+    from Swiggy_Data)
+Delete from CTE where rn>1
+
+--Creating Star Schema Tables
+
+Create Table dim_date
+(Date_id INT IDENTITY (1,1) Primary key,
+Full_date Date ,
+year INT,
+month INT,
+Month_name Varchar(20),
+Quater INT,
+Day INT,
+week INT)
+
+Create Table dim_location
+(Loc_id INT IDENTITY (1,1) Primary key,
+State Varchar(100),
+City Varchar(200),
+Location Varchar(200))
+
+Create Table dim_Restaurant_name
+(Restaurant_id INT IDENTITY (1,1) Primary key,
+Restaurant_name Varchar(200))
+
+Create Table dim_Category
+(Category_id INT IDENTITY(1,1) Primary key,
+Category varchar(100))
+
+Create Table dim_dish
+(dish_id INT IDENTITY(1,1) Primary key,
+Dish Varchar(100))
+
+ALTER TABLE dim_dish
+ALTER COLUMN Dish VARCHAR(500)
+
+--FACTS Table
+Create Table Fact_Swiggy_orders
+(order_id INT IDENTITY(1,1) Primary Key,
+date_id INT ,
+location_Id INT,
+Restaurant_id INT,
+category_id INT,
+Dish_id INT,
+Price_INR Decimal(4,2),
+Rating Decimal(2,2),
+Rating_count INT,
+
+foreign key (date_id) References Dim_date (date_id),
+foreign key (Location_id) References Dim_Location(Loc_id),
+foreign key (category_id) References Dim_Category(category_id), 
+foreign key (Dish_id) References Dim_dish,
+foreign key (Restaurant_id) References Dim_restaurant_name)
+
+Alter Table fact_swiggy_orders
+alter column Price_INR Decimal(10,2)
+
+Alter Table fact_swiggy_orders
+alter column Rating numeric(3,2)
+
+Select * from Fact_Swiggy_orders
+--Insert Data Into table
+--Dim_date
+
+Insert into dim_date( Full_date,year,Month,Month_name,Quater,Day,week)
+Select Distinct
+              Order_date,
+              YEAR(order_date),
+              Month(order_date),
+              DATENAME(MONTH,order_date),
+              Datepart(quarter,order_date),
+              Day(order_date),
+              datepart(day,order_date)
+    from swiggy_data
+    where Order_date is not null
+
+--dim_dish
+
+Insert INTO dim_dish( Dish)
+Select Distinct
+     dish_name
+     from Swiggy_Data
+
+--dim_category
+Insert INTO dim_Category(Category)
+Select Distinct
+      category
+      from Swiggy_Data
+
+--Dim_location
+Insert INTO dim_location(state,City,Location)
+select Distinct
+     state,
+     City,
+     Location
+    from Swiggy_Data
+
+--Dim_Restaurant_name
+INSERT INTO dim_Restaurant_name (Restaurant_name)
+Select Distinct
+     Restaurant_name
+     from Swiggy_Data
+
+--Facts Table
+Insert into Fact_Swiggy_orders 
+(date_id,location_Id,Restaurant_id,category_id,Dish_id,Price_INR,rating,Rating_count)
+select 
+    dd.Date_id,
+    dl.loc_id,
+    r.restaurant_id,
+    c.category_id,
+    d.dish_id,
+    s.Price_INR,
+    s.rating,
+    s.Rating_count
+from Swiggy_Data s
+ join dim_date dd
+ on s.Order_Date=dd.Full_date
+
+ Join dim_dish d
+ on s.Dish_Name=d.Dish
+
+ join dim_location dl
+ on s.location=dl.Location
+ and s.State=dl.State
+ and s.City=dl.City
+
+ join dim_Category c
+ on s.Category=c.Category
+
+ Join dim_Restaurant_name r
+ on s.Restaurant_Name=r.Restaurant_name
+
+ Select * from Fact_Swiggy_orders
+
+ Select count(order_id) as total_orders
+ from fact_swiggy_orders
+
+ Select Sum(price_INR) as Total_revenue
+ from fact_swiggy_orders
+
+ Select Avg(Rating) as Average_Price
+ from fact_swiggy_orders
+
+ --Top 10 cities by order volume
+ Select * from fact_swiggy_orders 
+
+  select Top 10 l.city,count(order_id) as Total_orders
+  from Fact_Swiggy_orders f join dim_location l
+  On f.location_Id=l.Loc_id
+  group by l.City
+  order by Total_orders desc
+  
+  -- Revenue Contribution by state
+  Select l.state, sum(price_INR) as Total_revenue
+  From Fact_Swiggy_orders f Join dim_location l
+       on F.location_Id=l.Loc_id
+       group by l.State 
+       Order by 2 Desc
+  
+  --top 10 Restaurant by orders
+  select Top 10 r.restaurant_name,count(order_id) as Total_orders
+  from Fact_Swiggy_orders f join dim_Restaurant_name r
+  On f.location_Id=r.Restaurant_id
+  group by r.restaurant_name
+  order by Total_orders desc
+
+  --top categories 
+  Select top 5 d.dish,count(order_id)
+  from Fact_Swiggy_orders f 
+  Join dim_dish d
+  on f.category_id=d.dish_id
+  group by d.Dish
+  order by 2 Desc
+  
+  --Cuisine Performance on basis of orders and Average rating
+  select  c.category,count(f.order_id) as Total_orders,AVG(f.rating) as Avg_rating
+  from Fact_Swiggy_orders f 
+  join dim_Category c
+  On f.category_id=c.Category_id
+  Group by c.Category
+  order by 2 Desc
+    
+--Date Base Analysis
+--•	Monthly order trends
+Select d.month, d.month_name,Count(f.order_id) as Total_orders
+from Fact_Swiggy_orders f
+Join dim_date d
+On f.date_id=d.Date_id
+group by d.month,d.month_name
+order by 1
+
+--Quarterly Order trend
+Select d.Quater,Count(f.order_id) as Total_orders
+from Fact_Swiggy_orders f
+Join dim_date d
+On f.date_id=d.Date_id
+group by d.Quater
+order by 1
+
+--day of week pattern
+Select d.Day,d.week,Count(f.order_id) as Total_orders
+from Fact_Swiggy_orders f
+Join dim_date d
+On f.date_id=d.Date_id
+group by d.Day,d.week
+order by 1
+
+
